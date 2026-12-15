@@ -1,0 +1,131 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../configs/generated/prisma"
+}
+
+model Session {
+  id String @id @default(uuid())
+
+  tokenHash String @unique
+
+  inboxes Inbox[]
+
+  createdAt      DateTime  @default(now())
+  lastExtendedAt DateTime?
+  expiresAt      DateTime
+
+  @@index([tokenHash])
+}
+
+model Inbox {
+  id String @id @default(uuid())
+
+  sessionId String
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  address   String @unique
+  localPart String
+  domain    String
+
+  createdAt      DateTime  @default(now())
+  expiresAt      DateTime
+  lastExtendedAt DateTime?
+  extendCount    Int       @default(0)
+
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+
+  messages Message[]
+
+  @@index([sessionId])
+  @@index([expiresAt])
+  @@index([domain, localPart])
+  @@index([isDeleted, expiresAt])
+}
+
+model Message {
+  id String @id @default(uuid())
+
+  inboxId String
+  inbox   Inbox  @relation(fields: [inboxId], references: [id], onDelete: Cascade)
+
+  fromAddress String
+  fromName    String?
+  toAddress   String
+
+  subject String?
+
+  textBody String?
+  htmlBody String?
+
+  rawObjectKey String?
+  rawSizeBytes Int?
+  rawHtmlSize  Float?
+
+  sizeBytes Int @default(0)
+
+  status MessageStatus @default(PENDING)
+  isRead Boolean       @default(false)
+
+  receivedAt DateTime  @default(now())
+  parsedAt   DateTime?
+  expiresAt  DateTime
+
+  errorMessage String?
+
+  attachments Attachment[]
+
+  @@index([inboxId, receivedAt])
+  @@index([inboxId, status])
+  @@index([expiresAt])
+  @@index([toAddress])
+}
+
+model Attachment {
+  id String @id @default(uuid())
+
+  messageId String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  filename    String
+  contentType String
+  sizeBytes   Int
+  content     Bytes?
+
+  objectKey String?
+  checksum  String?
+
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([messageId])
+  @@index([expiresAt])
+}
+
+model IngestLog {
+  id String @id @default(uuid())
+
+  recipient String
+  accepted  Boolean
+
+  rejectReason String?
+
+  rawObjectKey String?
+  sizeBytes    Int?
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([recipient, createdAt])
+  @@index([accepted, createdAt])
+}
+
+enum MessageStatus {
+  PENDING
+  PARSED
+  FAILED
+}
